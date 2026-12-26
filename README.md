@@ -9,7 +9,7 @@ Say what should happen, and your AI draws the film on a graphics card in Google 
 
 | Your AI works | What you do |
 |---|---|
-| on your computer | Press **Copy key** and paste the key into your AI. It starts with `movoru-`. If you have no Movoru skill yet, also give it the file [`Movoru-JDUYVDKF.md`](Movoru-JDUYVDKF.md). |
+| on your computer | Press **Copy key** and paste the key into your AI. It starts with `movoru-`. If you have no Movoru skill yet, also give it the file [`Movoru-Renderer-AI.md`](Movoru-Renderer-AI.md). |
 | on a website or in a cloud | Press **Copy link**. In the settings of your AI find Connectors, Plugins or MCP servers, add a custom one, paste the link and choose no sign-in. Then start a new chat, switch it on and write: Use Movoru Renderer. |
 
 3. Say what you want to see. The film comes back into your chat.
