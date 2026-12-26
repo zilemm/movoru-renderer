@@ -33,4 +33,4 @@ Some AI apps only offer custom connectors in certain plans, or a workspace owner
 - Google does not allow remote control on free Colab and may end a free session without warning. The notebook is meant for Colab with compute units, which you buy from Google.
 - The machine is temporary. Save your film before you stop it.
 
-Font on the start screen: Archivo, SIL Open Font License 1.1, https://openfontlicense.org. Movoru is not connected with Google or with the makers of any AI.
+Font on the start screen: Archivo, SIL Open Font License 1.1, https://openfontlicense.org. Glass on the start screen: Liquid Glass UI by Bilal Abdullah Gürşen, MIT License. All notices are in [LICENSES.md](LICENSES.md). Movoru is not connected with Google or with the makers of any AI.
