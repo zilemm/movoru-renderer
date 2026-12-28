@@ -23,8 +23,9 @@ def ask(url, method='GET', body=None, **h):
     except OSError as e: return 0, str(e).encode(), {}
 run = subprocess.Popen([sys.executable, str(T/'cell.py')], cwd=T, env=dict(os.environ, PYTHONPATH=str(T/'mods')))
 try:
-    check('the notebook starts and opens a private link', until(lambda s: s.get('state') == 'ready' and s.get('key') and s.get('link'), 1500), now().get('text')); s = now(); key, link = s.get('key', ''), s.get('link', '')
+    began = time.time(); check('the notebook starts and opens a private link', until(lambda s: s.get('state') == 'ready' and s.get('key') and s.get('link'), 1500), now().get('text')); s = now(); key, link = s.get('key', ''), s.get('link', '')
     if not link: raise SystemExit(1)
+    check(f'the fast line: key and link after {time.time()-began:.0f} s', link.startswith('https://movoru.com/mcp/r/') and time.time()-began < 60)
     for secret in (key, link, link.rsplit('/', 1)[1], link.split('/')[2]): print(f'::add-mask::{secret}', flush=True)
     check('the screen says: waiting for the AI', s['step'] == 2)
     async def use(mode):
@@ -37,7 +38,10 @@ try:
             r = said(await c.call_tool('read_job', dict(job=n, wait_seconds=30))); check(f'connector ({mode}): a long job to its end', '60 of 60 frames' in r and 'exit code 0' in r, r)
             r = said(await c.call_tool('run_command', dict(command='sleep 300 & sleep 300', wait_seconds=0))); n = int(re.search(r'job (\d+)', r)[1]); r = said(await c.call_tool('stop_job', dict(job=n))); check(f'connector ({mode}): stopping a job ends everything it started', 'has ended' in r and subprocess.run(['pgrep', '-fx', 'sleep 300'], capture_output=True).returncode == 1, r)
             await c.call_tool('write_file', dict(path='job/make.py', content='from PIL import Image\nImage.linear_gradient("L").resize((640, 360)).save("p.png")\n')); r = said(await c.call_tool('run_command', dict(command=f'cd job && {sys.executable} make.py && head -c 30000000 /dev/urandom > film.mp4'))); check(f'connector ({mode}): a file and a program', 'exit code 0' in r, r)
-            r = await c.call_tool('view_picture', dict(path='job/p.png')); check(f'connector ({mode}): sees a picture', any(x.type == 'image' and len(x.data) > 500 for x in r.content), said(r)); film = re.search(r'https\S+', said(await c.call_tool('share_file', dict(path='job/film.mp4'))))[0]; box = re.search(r'https\S+', said(await c.call_tool('ask_for_files', {})))[0]; return film, box
+            r = await c.call_tool('view_picture', dict(path='job/p.png')); check(f'connector ({mode}): sees a picture', any(x.type == 'image' and len(x.data) > 500 for x in r.content), said(r)); end = time.time()+1500
+            while (r := await c.call_tool('share_file', dict(path='job/film.mp4'))).is_error and 'still opening' in said(r) and time.time() < end: await asyncio.sleep(5)
+            print(f'the link for films after {time.time()-began:.0f} s', flush=True); film = re.search(r'https\S+', said(r))[0]; check(f'connector ({mode}): films go straight, not through movoru.com', '.trycloudflare.com/get/' in film)
+            box = re.search(r'https\S+', said(await c.call_tool('ask_for_files', {})))[0]; return film, box
     for mode in ('auto', 'legacy'): film, box = asyncio.run(use(mode))
     whole = pathlib.Path('/content/work/job/film.mp4').read_bytes(); t = time.time(); s, b, h = ask(film); check('the person gets the whole film (30 MB)', s == 200 and b == whole and h.get('Content-Type') == 'video/mp4', s); s, b, h = ask(film, Range='bytes=5000000-5999999'); check('and can jump to the middle of it', s == 206 and b == whole[5000000:6000000], s)
     s, b, h = ask(box); check('the page for files opens', s == 200 and b'Drop your files here' in b, s); blob = os.urandom(45 << 20); a = ask(f'{box}?from=0&name=skill.zip', 'PUT', blob[:40 << 20]); z = ask(f'{box}?from={40 << 20}&name=skill.zip', 'PUT', blob[40 << 20:]); check('a big ZIP arrives in two parts (45 MB)', a[0] == z[0] == 200 and pathlib.Path('/content/work/uploads/skill.zip').read_bytes() == blob, (a[:2], z[:2]))

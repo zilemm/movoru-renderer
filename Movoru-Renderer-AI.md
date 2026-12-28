@@ -19,7 +19,7 @@ It keeps the key in a private file, so no other command needs it. If your worksp
 If it says that this network does not let you out, do not try the same thing again and again, and do not look for a way round the rule. There are two proper ways, tell the person both in plain words:
 
 1. **The connector link** (section 1b). This is the easy one and works for nearly every cloud AI.
-2. **Allow the address.** `colab.py` names the one host. The person adds exactly this host to the allowed addresses in the network settings of your workspace, with all request methods (GET, POST and PUT), and starts a new session. The name is new each time somebody presses play. Never ask for `*.trycloudflare.com`, because anybody can open an address there.
+2. **Allow the address.** `colab.py` names the one host. The person adds exactly this host to the allowed addresses in the network settings of your workspace, with all request methods (GET, POST and PUT), and starts a new session. It is `movoru.com`, and it stays the same, so one permission is enough for every later key. Only if the fast line was not there when they pressed play does the key name an address that ends in `trycloudflare.com`: then ask for that one address, never for `*.trycloudflare.com`, because anybody can open an address there.
 
 | Command | What it does |
 |---|---|
@@ -112,17 +112,17 @@ for name in ('SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE', 'NODE_EXTR
 OPEN = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=TRUST)).open
 
 def names_work():
-    try: return bool(socket.getaddrinfo('trycloudflare.com', 443))
+    try: return bool(socket.getaddrinfo('movoru.com', 443))
     except OSError: return False
 def no_way_out(host, why): sys.exit(f'''This network does not let you out to {host} ({why}). The machine itself may be fine. Two ways, tell the person both:
 1. On the screen in Colab choose "On a website or in a cloud", press Copy link, and add the link in the AI app's settings as a custom connector (MCP server), no sign-in. Then start a new chat.
-2. Or allow exactly the address {host} in the network settings of this workspace, for GET, POST and PUT, and start a new session.''')
+2. Or allow exactly the address {host.split('/')[0]} in the network settings of this workspace, for GET, POST and PUT, and start a new session.''')
 
 def read_key(key):
     m = re.fullmatch(r'\s*(?i:movoru|render)-([A-Za-z0-9_-]{40,400})\s*', key)
     try: host, secret = base64.urlsafe_b64decode(m[1]+'='*(-len(m[1]) % 4)).decode().split('|')
     except (TypeError, ValueError): sys.exit('That is not a key from the Movoru Renderer notebook. It starts with movoru-.')
-    if not re.fullmatch(r'[a-z0-9-]{1,63}\.trycloudflare\.com', host) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', secret): sys.exit('This key is not valid.')
+    if not re.fullmatch(r'movoru\.com/mcp/r/[A-Za-z0-9_-]{22}|[a-z0-9-]{1,63}\.trycloudflare\.com', host) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', secret): sys.exit('This key is not valid.')
     return host, secret
 def door():
     if os.environ.get('MOVORU_KEY'): return read_key(os.environ['MOVORU_KEY'])
@@ -136,8 +136,8 @@ def save(host, secret):
             with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f: f.write(f'{host}|{secret}'); return
         except OSError as e: why = e
     sys.exit(f'The key cannot be saved here ({why}). Put it into the environment variable MOVORU_KEY instead.')
-def ask(method, path, body=None, /, tries=6, **q):
-    host, secret = door(); test = os.environ.get('COLAB_TEST_URL', ''); url = (test if re.fullmatch(r'http://127\.0\.0\.1:\d+', test) else f'https://{host}')+path+('?'+urllib.parse.urlencode(q) if q else '')
+def ask(method, path, body=None, /, tries=6, direct='', **q):
+    host, secret = door(); host = direct or host; test = os.environ.get('COLAB_TEST_URL', ''); url = (test if re.fullmatch(r'http://127\.0\.0\.1:\d+', test) else f'https://{host}')+path+('?'+urllib.parse.urlencode(q) if q else '')
     tries = dict([('/run', 1), ('/status', 4)]).get(path, tries)
     for k in range(tries):                 # /run is never sent twice, everything else may be
         try:
@@ -192,10 +192,16 @@ def put(local, remote=None):
     quiet(f'mv -fT {quote("./"+part)} {quote("./"+remote)}')
 def get(remote, local=None):
     remote = remote.rstrip('/'); p = pathlib.Path(local or os.path.basename(remote)).expanduser(); p.parent.mkdir(parents=True, exist_ok=True); new, at = p.with_name(p.name+'.part'), 0
+    direct = str(data('GET', '/status').get('direct') or '')          # big files come straight from the machine, when its own link is open
+    if not re.fullmatch(r'[a-z0-9-]{1,63}\.trycloudflare\.com', direct): direct = ''
     try:
         with open(new, 'wb') as f:
             while True:
-                b = ask('GET', '/file', path=remote, count=PART, **{'from': at}); f.write(b); at += len(b)
+                try: b = ask('GET', '/file', path=remote, count=PART, direct=direct, tries=2 if direct else 6, **{'from': at})
+                except SystemExit:
+                    if not direct: raise
+                    direct = ''; continue                             # the other way, from the same place on
+                f.write(b); at += len(b)
                 if len(b) < PART: break
     except ValueError as e:
         new.unlink()
