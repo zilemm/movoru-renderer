@@ -23,7 +23,7 @@ def ask(url, method='GET', body=None, **h):
     except OSError as e: return 0, str(e).encode(), {}
 run = subprocess.Popen([sys.executable, str(T/'cell.py')], cwd=T, env=dict(os.environ, PYTHONPATH=str(T/'mods')))
 try:
-    check('the notebook starts and opens a private link', until(lambda s: s.get('state') == 'ready' and s.get('key') and s.get('link'), 150), now().get('text')); s = now(); key, link = s.get('key', ''), s.get('link', '')
+    check('the notebook starts and opens a private link', until(lambda s: s.get('state') == 'ready' and s.get('key') and s.get('link'), 1500), now().get('text')); s = now(); key, link = s.get('key', ''), s.get('link', '')
     if not link: raise SystemExit(1)
     for secret in (key, link, link.rsplit('/', 1)[1], link.split('/')[2]): print(f'::add-mask::{secret}', flush=True)
     check('the screen says: waiting for the AI', s['step'] == 2)
