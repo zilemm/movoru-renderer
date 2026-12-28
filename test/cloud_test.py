@@ -54,5 +54,5 @@ finally:
     run.send_signal(signal.SIGINT)
     try: run.wait(60)
     except subprocess.TimeoutExpired: run.kill()
-s = now(); check('stopping the cell: disconnected, no key left', s.get('state') == 'closed' and not s.get('key') and not s.get('link'), s.get('state')); check('the link is dead', ask(link)[0] not in (200, 202, 405)); check('no key stays on the disk', not (pathlib.Path.home()/'.cache/renderer-skill/key.json').exists() and not (pathlib.Path.home()/'.cache/colab-machine/key').exists())
+s = now(); check('stopping the cell: disconnected, no key left', s.get('state') == 'closed' and not s.get('key') and not s.get('link'), s.get('state')); check('the link is dead', ask(link, 'POST', b'{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}', Content_Type='application/json')[0] >= 400); check('no key stays on the disk', not (pathlib.Path.home()/'.cache/renderer-skill/key.json').exists() and not (pathlib.Path.home()/'.cache/colab-machine/key').exists())
 print(f'{ok} ok, {bad} bad'); sys.exit(bad > 0)
