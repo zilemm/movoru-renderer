@@ -17,5 +17,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -q mcp pillow && sudo mkdir -p /content && sudo chown "$USER" /content
+      - run: pip install -q mcp pillow playwright && sudo mkdir -p /content && sudo chown "$USER" /content
       - run: python test/cloud_test.py

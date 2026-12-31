@@ -101,7 +101,7 @@ The other skill decides what the film looks like. This machine is only where its
 """colab.py - controls a person's own Colab machine with the key from the Movoru Renderer notebook. For every AI with a shell. Needs Python 3.9 and nothing else.
   connect KEY | status | run 'COMMAND' [--wait S] | log JOB [--wait S] | stop JOB | put LOCAL [REMOTE] | get REMOTE [LOCAL]      (put and get take files and folders)"""
 import base64, http.client, io, json, os, pathlib, re, secrets, socket, ssl, sys, tarfile, tempfile, time, urllib.error, urllib.parse, urllib.request
-PLACES = [pathlib.Path(os.environ.get('HOME') or os.path.expanduser('~'))/'.cache'/'colab-machine'/'key', pathlib.Path(tempfile.gettempdir())/f"colab-machine-{getattr(os, 'getuid', lambda: 0)()}"/'key']; PART = 40 << 20
+PLACES = [pathlib.Path(os.environ.get('HOME') or os.path.expanduser('~'))/'.cache'/'colab-machine'/'key', pathlib.Path(tempfile.gettempdir())/f"colab-machine-{getattr(os, 'getuid', lambda: 0)()}"/'key']; PART, SEND = 40 << 20, 8 << 20          # one answer, one piece that is sent
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a): return None
@@ -171,6 +171,9 @@ def quiet(command):
     if code: sys.exit(text[-1500:])
 def quote(s): return "'"+s.replace("'", "'\\''")+"'"
 
+def own_link():
+    """big files go straight to the machine and come straight from it, when its own link is open"""
+    own = str(data('GET', '/status').get('direct') or ''); return own if re.fullmatch(r'[a-z0-9-]{1,63}\.trycloudflare\.com', own) else ''
 def put(local, remote=None):
     p = pathlib.Path(local).expanduser(); remote = (remote or p.resolve().name).rstrip('/')
     if p.is_dir():
@@ -179,21 +182,23 @@ def put(local, remote=None):
             with tarfile.open(pile, 'w:gz', compresslevel=1) as t: t.add(p, '.', filter=lambda i: None if {'__pycache__', '.git', 'node_modules'} & set(i.name.split('/')) else i)
             put(pile, far)
         return quiet(f'mkdir -p {quote("./"+remote)} && tar -xzf {far} -C {quote("./"+remote)} --no-same-owner; e=$?; rm -f {far}; exit $e')
-    part, at = remote+'.part-'+secrets.token_hex(4), 0
+    part, at, direct = remote+'.part-'+secrets.token_hex(4), 0, own_link() if p.stat().st_size > SEND else ''
     with open(p, 'rb') as f:
         while True:
-            b = f.read(PART)
+            f.seek(at); b = f.read(SEND)
             if at and not b: break
-            try: ask('PUT', '/file', b, path=part, add=1, **{'from': at})
+            try: ask('PUT', '/file', b, path=part, add=1, direct=direct, tries=2 if direct else 6, **{'from': at})
+            except SystemExit:
+                if not direct: raise
+                direct = ''; continue                                 # the other way, from the same place on
             except ValueError as e:
                 if json.loads(str(e)).get('size') != at+len(b): raise     # 409 with the right size: this part had arrived, only its answer was lost
             at += len(b)
-            if len(b) < PART: break
+            if len(b) < SEND: break
     quiet(f'mv -fT {quote("./"+part)} {quote("./"+remote)}')
 def get(remote, local=None):
     remote = remote.rstrip('/'); p = pathlib.Path(local or os.path.basename(remote)).expanduser(); p.parent.mkdir(parents=True, exist_ok=True); new, at = p.with_name(p.name+'.part'), 0
-    direct = str(data('GET', '/status').get('direct') or '')          # big files come straight from the machine, when its own link is open
-    if not re.fullmatch(r'[a-z0-9-]{1,63}\.trycloudflare\.com', direct): direct = ''
+    direct = own_link()
     try:
         with open(new, 'wb') as f:
             while True:

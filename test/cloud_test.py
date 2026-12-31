@@ -1,5 +1,5 @@
 """Starts the real notebook cell on a Linux machine in a cloud and uses it through the real private link, both ways: the connector link with the official MCP client, and the key with colab.py.
-There is no graphics card and no Colab here, so nvidia-smi and the Colab screen are small stand-ins. Everything else is real. Needs: pip install mcp pillow"""
+There is no graphics card and no Colab here, so nvidia-smi and the Colab screen are small stand-ins. Everything else is real. Needs: pip install mcp pillow playwright, and Chrome"""
 import asyncio, io, json, os, pathlib, re, signal, subprocess, sys, tempfile, time, urllib.error, urllib.request
 REPO = pathlib.Path(__file__).resolve().parent.parent; T = pathlib.Path(tempfile.mkdtemp()); ok = bad = 0
 def check(name, is_true, more=''):
@@ -45,6 +45,15 @@ try:
     for mode in ('auto', 'legacy'): film, box = asyncio.run(use(mode))
     whole = pathlib.Path('/content/work/job/film.mp4').read_bytes(); t = time.time(); s, b, h = ask(film); check('the person gets the whole film (30 MB)', s == 200 and b == whole and h.get('Content-Type') == 'video/mp4', s); s, b, h = ask(film, Range='bytes=5000000-5999999'); check('and can jump to the middle of it', s == 206 and b == whole[5000000:6000000], s)
     s, b, h = ask(box); check('the page for files opens', s == 200 and b'Drop your files here' in b, s); blob = os.urandom(45 << 20); a = ask(f'{box}?from=0&name=skill.zip', 'PUT', blob[:40 << 20]); z = ask(f'{box}?from={40 << 20}&name=skill.zip', 'PUT', blob[40 << 20:]); check('a big ZIP arrives in two parts (45 MB)', a[0] == z[0] == 200 and pathlib.Path('/content/work/uploads/skill.zip').read_bytes() == blob, (a[:2], z[:2]))
+    # the page as a person uses it, in a real browser: the page lies on movoru.com, the file goes straight to this machine
+    from playwright.sync_api import sync_playwright
+    big = T/'from a phone.zip'; big.write_bytes(os.urandom(45 << 20)); went, wrong = {}, []
+    with sync_playwright() as p:
+        g = p.chromium.launch(channel='chrome').new_page(); g.on('pageerror', lambda e: wrong.append(str(e))); g.on('request', lambda r: went.update({r.url.split('/')[2]: went.get(r.url.split('/')[2], 0)+1}) if r.method == 'PUT' else None)
+        t = time.time(); g.goto(box); g.set_input_files('#pick', str(big)); said = ''
+        while time.time()-t < 120 and g.locator('#list b').inner_text() not in ('There', 'Stopped'): said = g.locator('#list small').inner_text() or said; time.sleep(.2)
+        end = g.locator('#list b').inner_text(); print(f'45 MB in {time.time()-t:.0f} s, last words: {said}', flush=True)
+        check('a browser sends 45 MB', end == 'There' and pathlib.Path('/content/work/uploads/from a phone.zip').read_bytes() == big.read_bytes(), (end, said, wrong)); check('every piece went straight to the machine, none through movoru.com', went and all(h.endswith('.trycloudflare.com') for h in went), sorted(h[-20:] for h in went)); check('the page says so', 'straight to your machine' in said, said)
     prog = T/'colab.py'; prog.write_text(re.search(r'```python\n(.*?)```', (REPO/'Movoru-Renderer-AI.md').read_text(encoding='utf-8'), re.S)[1]); home = T/'other'; home.mkdir()
     def colab(*a): r = subprocess.run([sys.executable, str(prog), *a], cwd=home, env=dict(os.environ, HOME=str(home)), capture_output=True, text=True, timeout=90); return r.returncode, r.stdout+r.stderr
     r = colab('connect', key); check('the key connects', r[0] == 0 and 'Pretend T4' in r[1], r[1]); r = colab('run', 'echo $((6*7))'); check('the key runs a command', r[0] == 0 and '42' in r[1], r[1])
